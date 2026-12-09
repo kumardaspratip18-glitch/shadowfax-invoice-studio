@@ -12,3 +12,5 @@ dialog{border:1px solid var(--line);border-radius:var(--radius);width:min(520px,
 :root{font-size:16px} label,.rows-head{font-size:.875rem} .section-head p,.starter-label p{font-size:.82rem}.hero>div>p:last-child{font-size:1rem}.preview .eyebrow,.badge,.paper-parties strong,.paper-notes strong{font-size:.75rem}.step{font-size:.78rem}.brand span,.button.small{font-size:.85rem}
 .item-row .row-amount{background:#f0f7f2;font-size:.82rem;padding:7px 5px}.item-row input[type=number]{appearance:textfield}.item-row input::-webkit-outer-spin-button,.item-row input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 @media(max-width:510px){.item-row .row-amount{margin-bottom:0}.item-row .amount-field{align-self:start}}
+
+.paper-id{margin-left:auto}.paper-top #paperLogo{width:auto;max-width:42%;max-height:55px;object-fit:contain}.profile-logo{display:grid;gap:6px;justify-items:start}.profile-logo-actions{display:flex;align-items:center;gap:10px}.profile-logo-actions img{max-width:145px;max-height:54px;object-fit:contain}

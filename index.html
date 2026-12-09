@@ -18,7 +18,7 @@
 <div class="workspace">
 <form id="invoiceForm" class="form-stack" novalidate>
 <section class="card"><div class="section-head"><div class="step">01</div><div><h2>Sender and customer</h2><p>Use a saved company profile and enter who you’re billing.</p></div></div>
-<div class="field"><label for="company">Sender company</label><div class="field-inline"><select id="company"></select><button type="button" class="button ghost small" id="editSender">Edit profile</button></div><p id="senderSummary" class="hint"></p></div>
+<div class="field"><label for="company">Sender company</label><div class="field-inline"><select id="company"></select><button type="button" class="button ghost small" id="editSender">Edit profile</button></div><p id="senderSummary" class="hint"></p><button type="button" id="applySenderLogo" class="text-button" hidden>Apply profile logo to this invoice</button></div>
 <div class="grid2 customer">
 <label>Customer / company name <span class="required">*</span><input id="customerName" maxlength="120" autocomplete="off" placeholder="e.g. Acme Pvt Ltd"></label>
 <label>Email<input id="customerEmail" type="email" maxlength="150" autocomplete="off" placeholder="billing@example.com"></label>
@@ -35,7 +35,7 @@
 </form>
 <aside class="preview" aria-label="Live invoice preview">
 <div class="preview-toolbar"><div><p class="eyebrow"><i></i> LIVE PREVIEW</p><h2>Invoice preview</h2></div><span class="badge">A4 · INR</span></div>
-<div class="sheet" id="previewSheet"><div class="paper-top"><img src="shadowfax.png" alt="Shadowfax"><div><h3>INVOICE</h3><b id="paperNumber">Not assigned</b><div id="paperDate"></div></div></div>
+<div class="sheet" id="previewSheet"><div class="paper-top"><img id="paperLogo" alt="Sender company logo" hidden><div class="paper-id"><h3>INVOICE</h3><b id="paperNumber">Not assigned</b><div id="paperDate"></div></div></div>
 <div class="paper-parties"><div><strong>BILLED FROM</strong><div id="paperSender"></div></div><div><strong>BILL TO</strong><div id="paperCustomer"></div></div></div>
 <table class="paper-table"><thead><tr><th scope="col">Description</th><th scope="col">Qty</th><th scope="col">Rate</th><th scope="col">Amount</th></tr></thead><tbody id="paperItems"></tbody></table>
 <div class="paper-total"><span>Total due</span><strong id="paperTotal">₹0.00</strong></div><div class="paper-notes" id="paperNotes" hidden></div></div>
@@ -53,7 +53,8 @@
 <label>Phone<input id="profilePhone" type="tel" maxlength="40" placeholder="+91"></label>
 <label class="full">GSTIN <span class="optional">(optional)</span><input id="profileTax" maxlength="30" placeholder="Enter GSTIN"></label>
 <label class="full">Company address<textarea id="profileAddress" rows="2" maxlength="350" placeholder="Street, city, state and PIN code"></textarea></label>
-<div class="dialog-actions full"><button type="button" class="text-button danger" id="deleteProfile">Delete profile</button><button class="button primary" type="submit">Save profile</button></div>
+<div class="full profile-logo"><label for="profileLogo">Invoice logo <span class="optional">(optional)</span></label><input id="profileLogo" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="profileLogoStatus"><div class="profile-logo-actions"><img id="profileLogoPreview" alt="Invoice logo preview" hidden><button type="button" class="text-button danger" id="removeLogo" hidden>Remove logo</button></div><p class="hint" id="profileLogoStatus" role="status"></p></div>
+<div class="dialog-actions full"><button type="button" class="text-button danger" id="deleteProfile">Delete profile</button><button class="button primary" type="submit" id="profileSave">Save profile</button></div>
 </form></dialog>
 <div role="status" aria-live="polite" id="toast" class="toast" hidden></div>
 </body></html>

@@ -22,9 +22,9 @@
   if(!blob)return reject(Error('Image encoding failed'));
   try{resolve({bytes:new Uint8Array(await blob.arrayBuffer()),width:canvas.width,height:canvas.height});}catch(e){reject(e);}
  },'image/jpeg',.94));
- async function getLogo(){const img=new Image();img.src='shadowfax.png';await img.decode();return img;}
- window.makeInvoicePDF=async function(data,{currency,displayDate,rowsFor,cents,total}){
-  const logo=await getLogo();if(document.fonts?.ready)await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,1000))]);
+ async function getLogo(data){if(!data)return null;const img=new Image();img.src=data;try{await img.decode();return img;}catch{return null;}}
+ window.makeInvoicePDF=async function(data,{currency,displayDate,rowsFor,cents,total,logoData}){
+  const logo=await getLogo(logoData);if(document.fonts?.ready)await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,1000))]);
   const images=[];let canvas,ctx,y,pageNo=0;
   function font(size,weight=500){ctx.font=weight+' '+size+'px Montserrat, Arial, sans-serif';}
   function text(content,x,yy,{size=15,weight=500,color=INK,align='left'}={}){font(size,weight);ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(String(content),x,yy);}
@@ -46,7 +46,7 @@
   function base(){
    canvas=document.createElement('canvas');canvas.width=W*2;canvas.height=H*2;
    ctx=canvas.getContext('2d',{alpha:false});ctx.scale(2,2);box(0,0,W,H,'#fff');box(0,0,W,9,TEAL);box(0,9,94,4,'#d5d226');pageNo++;
-   ctx.drawImage(logo,M,51,174,174*logo.naturalHeight/logo.naturalWidth);
+   if(logo){const scale=Math.min(174/logo.naturalWidth,64/logo.naturalHeight);ctx.drawImage(logo,M,51,logo.naturalWidth*scale,logo.naturalHeight*scale);}
    text('INVOICE',R,68,{size:29,weight:800,align:'right'});
    text(data.number,R,96,{size:16,weight:750,color:DEEP,align:'right'});
    text(displayDate(data.date),R,120,{size:14,color:MUTED,align:'right'});

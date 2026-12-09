@@ -7,22 +7,26 @@ const today = () => new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-dig
 const displayDate = d => d && d.split('-').reverse().join('/');
 const dateKey = d => displayDate(d).slice(0,5);
 const emptyParty = () => ({name:'',email:'',phone:'',tax:'',address:''});
-const defaultProfile = () => ({id:'shadowfax',label:'Shadowfax',...emptyParty(),name:'Shadowfax'});
+const defaultProfile = () => ({id:'shadowfax',label:'Shadowfax',...emptyParty(),name:'Shadowfax',logoId:''});
 const newRow = () => ({id:ID(),description:'',qty:'1',rate:'',amount:''});
 const blank = (profile='shadowfax') => ({number:'',date:'',company:profile,sender:null,customer:emptyParty(),items:[newRow()],notes:''});
-const freshState = () => ({version:1,profiles:[defaultProfile()],counters:{},records:{},draft:blank()});
+const freshState = () => ({version:1,profiles:[defaultProfile()],logos:{},counters:{},records:{},draft:blank()});
 const safeText = (v,max=350) => typeof v==='string' ? v.slice(0,max) : '';
 const dateOk = d => typeof d==='string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && d>='1900-01-01' && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10)===d;
 const party = p=> Object.fromEntries(Object.keys(emptyParty()).map(k=>[k,safeText(p?.[k])]));
+const logoIdOf = p => typeof p?.logoId==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(p.logoId) && !['__proto__','constructor','prototype'].includes(p.logoId) ? p.logoId : '';
+const senderParty = p => ({...party(p),logoId:logoIdOf(p)});
+const validLogo = v => typeof v==='string' && v.length<=160000 && /^data:image\/(webp|jpeg|png);base64,[a-zA-Z0-9+\/]+={0,2}$/.test(v);
+
 const numberOk = (n,d) => typeof n==='string' && /^SF\/\d{2}\/\d{2}\/\d{5,9}$/.test(n) && dateOk(d) && n.slice(3,8)===dateKey(d);
 const safeKey = (k)=> typeof k==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(k) && !['__proto__','constructor','prototype'].includes(k);
 function cleanInvoice(x, fallback) {
  const rows=Array.isArray(x?.items)?x.items.slice(0,400).map(a=>({id:safeKey(a?.id)?a.id:ID(),description:safeText(a?.description,320),qty:safeText(a?.qty,24),rate:safeText(a?.rate,24),amount:safeText(a?.amount,24)})):[newRow()];
- return {number:numberOk(x?.number,x?.date)?x.number:'',date:dateOk(x?.date)?x.date:'',company:safeKey(x?.company)?x.company:fallback,sender:x?.sender?party(x.sender):null,customer:party(x?.customer),items:rows,notes:safeText(x?.notes,2000)};
+ return {number:numberOk(x?.number,x?.date)?x.number:'',date:dateOk(x?.date)?x.date:'',company:safeKey(x?.company)?x.company:fallback,sender:x?.sender?senderParty(x.sender):null,customer:party(x?.customer),items:rows,notes:safeText(x?.notes,2000)};
 }
 function cleanState(raw) {
  if (!raw || raw.version!==1 || !Array.isArray(raw.profiles) || !raw.records || !raw.counters) throw Error('Not an Invoice Studio backup');
- const profiles=raw.profiles.slice(0,1000).filter(p=>safeKey(p?.id)&&safeText(p?.label).trim()&&safeText(p?.name).trim()).map(p=>({id:p.id,label:safeText(p.label,85),...party(p)}));
+ const profiles=raw.profiles.slice(0,1000).filter(p=>safeKey(p?.id)&&safeText(p?.label).trim()&&safeText(p?.name).trim()).map(p=>({id:p.id,label:safeText(p.label,85),...senderParty(p)}));
  if (!profiles.length) profiles.push(defaultProfile());
  const draft=cleanInvoice(raw.draft,profiles[0].id);
  const records={};
@@ -30,10 +34,11 @@ function cleanState(raw) {
  for(const [k,n] of Object.entries(raw.counters))if((k==='global'||/^\d{2}\/\d{2}$/.test(k))&&Number.isSafeInteger(n)&&n>0&&n<999999999)counters[k]=n;
  for(const n of Object.keys(raw.records)){const x=cleanInvoice(raw.records[n],profiles[0].id);if(x.number===n && x.number)records[n]=x;}
  for(const n of [...Object.keys(records),draft.number].filter(Boolean)){const k=n.slice(3,8);counters[k]=Math.max(counters[k]||0,Number(n.split('/').pop()));}
- return {version:1,profiles,draft,records,counters};
+ const logos=Object.fromEntries(Object.entries(raw.logos??{}).filter(([logoId,v])=>logoIdOf({logoId})&&validLogo(v)));
+ return {version:1,profiles,draft,records,counters,logos};
 }
 function load(){try{const data=localStorage.getItem(KEY);return data?cleanState(JSON.parse(data)):freshState();}catch(e){console.warn('Invoice storage unavailable or invalid');return freshState();}}
-let state=load(), current=state.draft, view='editor', profileId='', manualDate=false, toastTimer;
+let state=load(), current=state.draft, view='editor', profileId='', manualDate=false, toastTimer, profileLogo='', logoTicket=0;
 function toast(message){clearTimeout(toastTimer);$('toast').textContent=message;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,4500);}
 function commit(next){try{localStorage.setItem(KEY,JSON.stringify(next));state=next;return true;}catch(e){toast('Could not save to this browser. Check storage or export a backup.');return false;}}
 function sync(records){const latest=load();return {...latest,profiles:state.profiles,draft:current,records:records??latest.records};}
@@ -44,7 +49,11 @@ function options(select, list, chosen){select.replaceChildren(...list.map(p=>new
 function paintSender(){
  const list=[...state.profiles];if(!list.some(p=>p.id===current.company)&&current.sender)list.push({...current.sender,id:current.company,label:current.sender.name+' (saved on invoice)'});
  options($('company'),list,current.company);
- const p=sender();$('senderSummary').textContent=[p.address,p.tax?'GSTIN: '+p.tax:'',p.phone,p.email].filter(Boolean).join(' · ')||'Add the company address and other details in Edit profile.';
+ const p=sender(), activeProfile=state.profiles.find(x=>x.id===current.company);
+ const apply=$('applySenderLogo'), logoId=activeProfile?.logoId||'';
+ apply.hidden=!current.number||!activeProfile||logoId===(p.logoId||'');
+ apply.textContent=logoId?'Apply profile logo to this invoice':'Remove logo from this invoice';
+ $('senderSummary').textContent=[p.address,p.tax?'GSTIN: '+p.tax:'',p.phone,p.email].filter(Boolean).join(' · ')||'Add the company address and other details in Edit profile.';
 }
 function actual(n){const x=Number(n);return Number.isFinite(x)&&x>=0?x:0;}
 function fixed(v, digits) {
@@ -79,7 +88,12 @@ function makeRows(){
  $('items').replaceChildren(...list);
 }
 function paperParty(target, p, empty){const nodes=[el('div',p.name||empty,'paper-party-name')];for(const v of [p.address,p.email,p.phone,p.tax?'GSTIN: '+p.tax:''])if(v)nodes.push(el('p',v));target.replaceChildren(...nodes);}
+function renderLogo(img, value){
+ if(value){if(img.getAttribute('src')!==value)img.src=value;img.hidden=false;}
+ else {img.removeAttribute('src');img.hidden=true;}
+}
 function preview(){
+ renderLogo($('paperLogo'),state.logos[sender().logoId]);
  $('paperNumber').textContent=current.number||'Not assigned';$('paperDate').textContent=displayDate(current.date||$('startDate').value||today());
  paperParty($('paperSender'),sender(),'Sender company');paperParty($('paperCustomer'),current.customer,'Customer name');
  const rows=rowsFor(current);$('paperItems').replaceChildren(...rows.map(i=>{const tr=el('tr');for(const v of [i.description||'Untitled work',i.qty||'0',currency(Math.round(actual(i.rate)*100)),currency(cents(i))])tr.append(el('td',v));return tr;}));
@@ -100,16 +114,46 @@ async function startNew(){
  try{await lock(()=>{
   let next=load();const k=dateKey(date),n=Math.max(0,...Object.values(next.counters))+1;if(n>=999999999)throw Error('The numbering series is full.');
   let inv=prefill?structuredClone(prefill):blank(current.company);if(!next.profiles.some(p=>p.id===inv.company))inv.company=next.profiles[0].id;
-  inv.number='SF/'+k+'/'+String(n).padStart(5,'0');inv.date=date;inv.sender=party(next.profiles.find(p=>p.id===inv.company));next={...next,draft:inv,counters:{...next.counters,global:n,[k]:n},records:{...next.records,[inv.number]:inv}};
+  inv.number='SF/'+k+'/'+String(n).padStart(5,'0');inv.date=date;inv.sender=senderParty(next.profiles.find(p=>p.id===inv.company));next={...next,draft:inv,counters:{...next.counters,global:n,[k]:n},records:{...next.records,[inv.number]:inv}};
   if(commit(next)){current=inv;paint();toast('Started '+inv.number);}
  });}catch(e){toast(e.message);}finally{btn.disabled=false;}
 }
-function setProfile(id){profileId=id;const p=state.profiles.find(x=>x.id===id)||{label:'',...emptyParty()};$('profileList').value=id;for(const [name,k] of Object.entries({Label:'label',...customerMap}))$('profile'+name).value=p[k];$('deleteProfile').disabled=!id||state.profiles.length<=1;}
+function setProfile(id){profileId=id;const p=state.profiles.find(x=>x.id===id)||{label:'',...emptyParty()};$('profileList').value=id;for(const [name,k] of Object.entries({Label:'label',...customerMap}))$('profile'+name).value=p[k];logoTicket++;profileLogo=state.logos[p.logoId]||'';$('profileLogo').value='';$('profileSave').disabled=false;paintProfileLogo();$('deleteProfile').disabled=!id||state.profiles.length<=1;}
 function showProfiles(){options($('profileList'),state.profiles,current.company);$('profileDialog').showModal();setProfile($('profileList').value||state.profiles[0].id);}
 function saveProfile(e){e.preventDefault();const p={id:profileId||ID()};for(const [name,k] of Object.entries({Label:'label',...customerMap}))p[k]=$('profile'+name).value.trim();if(!p.label||!p.name)return toast('Enter a profile name and company name.');
  const latest=load();const profiles=latest.profiles.some(x=>x.id===p.id)?latest.profiles.map(x=>x.id===p.id?p:x):[...latest.profiles,p];
- const inv=current.number?current:{...current,company:p.id,sender:null};const next={...latest,profiles,draft:inv};
+ const logos={...latest.logos};p.logoId='';
+ if(profileLogo){p.logoId=Object.keys(logos).find(id=>logos[id]===profileLogo)||ID();logos[p.logoId]=profileLogo;}
+ const inv=current.number?current:{...current,company:p.id,sender:null};const next={...latest,profiles,logos,draft:inv};
  if(commit(next)){current=inv;$('profileDialog').close();paint();toast(inv.number?'Profile saved for future invoices. This invoice is unchanged.':'Company profile saved.');}
+}
+function paintProfileLogo(){
+ renderLogo($('profileLogoPreview'),profileLogo);
+ $('removeLogo').hidden=!profileLogo;
+ $('profileLogoStatus').textContent=profileLogo?'Logo ready. Save the profile to keep it.':'No logo will appear on new invoices from this profile.';
+}
+async function loadProfileLogo(e){
+ const file=e.target.files[0];if(!file)return;
+ e.target.value='';
+ const status=$('profileLogoStatus'),save=$('profileSave'),ticket=++logoTicket;
+ if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5*1024*1024){status.textContent='Choose a PNG, JPG or WebP image under 5 MB.';save.disabled=false;return;}
+ save.disabled=true;status.textContent='Preparing logo…';
+ const url=URL.createObjectURL(file);
+ try {
+  const img=new Image();img.src=url;await img.decode();
+  if(ticket!==logoTicket)return;
+  if(!img.naturalWidth||!img.naturalHeight)throw Error('Invalid image');
+  const canvas=document.createElement('canvas');
+  for(const [maxW,maxH,quality] of [[600,260,.9],[480,208,.82],[360,156,.75],[240,104,.7]]){
+   const scale=Math.min(1,maxW/img.naturalWidth,maxH/img.naturalHeight);
+   canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+   canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+   const data=canvas.toDataURL('image/webp',quality);
+   if(validLogo(data)){profileLogo=data;paintProfileLogo();return;}
+  }
+  throw Error('Logo too large');
+ }catch(e){if(ticket===logoTicket)status.textContent='Could not load that image. Try a smaller PNG, JPG or WebP.';}
+ finally {URL.revokeObjectURL(url);if(ticket===logoTicket)save.disabled=false;}
 }
 function deleteProfile(){
  const latest=load();if(!profileId||latest.profiles.length<=1)return;
@@ -135,7 +179,7 @@ function downloadBlob(blob,name){const url=URL.createObjectURL(blob), a=el('a');
 async function download(data,btn){
  const error=validate(data);if(error){toast(error);return;}
  if(btn)btn.disabled=true;
- try{const blob=await window.makeInvoicePDF(data,{currency,displayDate,rowsFor,cents,total});downloadBlob(blob,data.number.replaceAll('/','-')+'.pdf');toast('PDF downloaded.');}catch(e){console.error(e);toast('Could not generate the PDF. Please try again.');}finally{if(btn)btn.disabled=false;}
+ try{const blob=await window.makeInvoicePDF(data,{currency,displayDate,rowsFor,cents,total,logoData:load().logos[data.sender?.logoId]});downloadBlob(blob,data.number.replaceAll('/','-')+'.pdf');toast('PDF downloaded.');}catch(e){console.error(e);toast('Could not generate the PDF. Please try again.');}finally{if(btn)btn.disabled=false;}
 }
 $('startDate').value=today();
 window.addEventListener('focus',()=>{if(!manualDate&&$('startDate').value!==today()){$('startDate').value=today();preview();}});
@@ -143,7 +187,7 @@ setInterval(()=>{if(!manualDate&&$('startDate').value!==today()){$('startDate').
 $('startDate').addEventListener('change',()=>{manualDate=true;preview();});
 $('startNew').addEventListener('click',startNew);
 $('invoiceForm').addEventListener('submit',e=>e.preventDefault());
-$('company').addEventListener('change',e=>{current.company=e.target.value;current.sender=current.number?party(state.profiles.find(p=>p.id===current.company)??current.sender):null;paintSender();saveDraft();preview();});
+$('company').addEventListener('change',e=>{current.company=e.target.value;current.sender=current.number?senderParty(state.profiles.find(p=>p.id===current.company)??current.sender):null;paintSender();saveDraft();preview();});
 for(const [alias,k] of Object.entries(customerMap))$('customer'+alias).addEventListener('input',e=>{current.customer[k]=e.target.value;saveDraft();preview();});
 $('notes').addEventListener('input',e=>{current.notes=e.target.value;saveDraft();preview();});
 $('items').addEventListener('input',e=>{const row=e.target.closest('.item-row');const item=current.items.find(x=>x.id===row?.dataset.id);if(!item||!e.target.dataset.field)return;item[e.target.dataset.field]=e.target.value;row.querySelector('.row-amount').placeholder=(calculatedCents(item)/100).toFixed(2);saveDraft();preview();});
@@ -151,6 +195,14 @@ $('items').addEventListener('click',e=>{const id=e.target.dataset.remove;if(!id)
 $('addItem').addEventListener('click',()=>{if(current.items.length>=400)return toast('This invoice already has 400 work items.');current.items.push(newRow());makeRows();saveDraft();$('items').lastElementChild.querySelector('textarea').focus();});
 $('profiles').addEventListener('click',showProfiles);$('editSender').addEventListener('click',showProfiles);$('closeProfiles').addEventListener('click',()=>$('profileDialog').close());
 $('profileList').addEventListener('change',e=>setProfile(e.target.value));$('newProfile').addEventListener('click',()=>{setProfile('');$('profileLabel').focus();});
+$('applySenderLogo').addEventListener('click',()=>{
+ const profile=state.profiles.find(p=>p.id===current.company);
+ if(!current.number||!current.sender||!profile)return;
+ current.sender={...current.sender,logoId:profile.logoId};
+ paintSender();saveDraft();preview();
+});
+$('profileLogo').addEventListener('change',loadProfileLogo);
+$('removeLogo').addEventListener('click',()=>{logoTicket++;profileLogo='';$('profileLogo').value='';$('profileSave').disabled=false;paintProfileLogo();});
 $('profileForm').addEventListener('submit',saveProfile);$('deleteProfile').addEventListener('click',deleteProfile);
 $('downloadPDF').addEventListener('click',e=>download(current,e.currentTarget));
 for(const b of document.querySelectorAll('[data-view]'))b.addEventListener('click',()=>showView(b.dataset.view));
@@ -171,9 +223,9 @@ function mergeBackup(incoming, existing){
  const counters={...incoming.counters};
  for(const [k,n] of Object.entries(existing.counters))counters[k]=Math.max(n,counters[k]||0);
  const draft=records[incoming.draft.number]??incoming.draft;
- return {...incoming,profiles:[...profiles.values()],records,counters,draft};
+ return {...incoming,profiles:[...profiles.values()],logos:{...incoming.logos,...existing.logos},records,counters,draft};
 }
 $('restore').addEventListener('click',()=>$('backupFile').click());
 $('backupFile').addEventListener('change',async e=>{const input=e.target,f=input.files[0];if(!f)return;try{if(f.size>12*1024*1024)throw Error('Backup is too large.');const next=cleanState(JSON.parse(await f.text()));if(!confirm('Restore this backup? Matching invoices stay as they are, and saved numbers won’t be reused.'))return;const merged=mergeBackup(next,load());if(commit(merged)){current=merged.draft;paint();if(view==='history')paintHistory();toast('Backup restored.');}}catch(e){toast('Could not restore this backup. Choose an Invoice Studio JSON file.');}finally{input.value='';}});
-window.addEventListener('storage',e=>{if(e.key===KEY){const latest=load();state.profiles=latest.profiles;state.records=latest.records;updateCount();paintSender();preview();if(view==='history')paintHistory();}});
+window.addEventListener('storage',e=>{if(e.key===KEY){const latest=load();state.profiles=latest.profiles;state.logos=latest.logos;state.records=latest.records;updateCount();paintSender();preview();if(view==='history')paintHistory();}});
 paint();

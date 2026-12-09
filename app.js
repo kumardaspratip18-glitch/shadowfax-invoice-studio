@@ -27,7 +27,7 @@ function cleanState(raw) {
  const draft=cleanInvoice(raw.draft,profiles[0].id);
  const records={};
  const counters={};
- for(const [k,n] of Object.entries(raw.counters))if(/^\d{2}\/\d{2}$/.test(k)&&Number.isSafeInteger(n)&&n>0&&n<999999999)counters[k]=n;
+ for(const [k,n] of Object.entries(raw.counters))if((k==='global'||/^\d{2}\/\d{2}$/.test(k))&&Number.isSafeInteger(n)&&n>0&&n<999999999)counters[k]=n;
  for(const n of Object.keys(raw.records)){const x=cleanInvoice(raw.records[n],profiles[0].id);if(x.number===n && x.number)records[n]=x;}
  for(const n of [...Object.keys(records),draft.number].filter(Boolean)){const k=n.slice(3,8);counters[k]=Math.max(counters[k]||0,Number(n.split('/').pop()));}
  return {version:1,profiles,draft,records,counters};
@@ -44,7 +44,7 @@ function options(select, list, chosen){select.replaceChildren(...list.map(p=>new
 function paintSender(){
  const list=[...state.profiles];if(!list.some(p=>p.id===current.company)&&current.sender)list.push({...current.sender,id:current.company,label:current.sender.name+' (saved on invoice)'});
  options($('company'),list,current.company);
- const p=sender();$('senderSummary').textContent=[p.address,p.tax?'GSTIN: '+p.tax:'',p.email].filter(Boolean).join(' · ')||'Add the company address and other details in Edit profile.';
+ const p=sender();$('senderSummary').textContent=[p.address,p.tax?'GSTIN: '+p.tax:'',p.phone,p.email].filter(Boolean).join(' · ')||'Add the company address and other details in Edit profile.';
 }
 function actual(n){const x=Number(n);return Number.isFinite(x)&&x>=0?x:0;}
 function fixed(v, digits) {
@@ -98,9 +98,9 @@ async function startNew(){
  if(prefill && !prefill.customer.name && !prefill.notes && !rowsFor(prefill).length)saveDraft();
  btn.disabled=true;
  try{await lock(()=>{
-  let next=load();const k=dateKey(date),n=(next.counters[k]||0)+1;if(n>=999999999)throw Error('The numbering series is full.');
+  let next=load();const k=dateKey(date),n=Math.max(0,...Object.values(next.counters))+1;if(n>=999999999)throw Error('The numbering series is full.');
   let inv=prefill?structuredClone(prefill):blank(current.company);if(!next.profiles.some(p=>p.id===inv.company))inv.company=next.profiles[0].id;
-  inv.number='SF/'+k+'/'+String(n).padStart(5,'0');inv.date=date;inv.sender=party(next.profiles.find(p=>p.id===inv.company));next={...next,draft:inv,counters:{...next.counters,[k]:n},records:{...next.records,[inv.number]:inv}};
+  inv.number='SF/'+k+'/'+String(n).padStart(5,'0');inv.date=date;inv.sender=party(next.profiles.find(p=>p.id===inv.company));next={...next,draft:inv,counters:{...next.counters,global:n,[k]:n},records:{...next.records,[inv.number]:inv}};
   if(commit(next)){current=inv;paint();toast('Started '+inv.number);}
  });}catch(e){toast(e.message);}finally{btn.disabled=false;}
 }
@@ -160,7 +160,20 @@ $('historyList').addEventListener('click',e=>{const {action,num}=e.target.datase
  if(action==='delete'&&confirm('Delete '+num+' from invoice history? Its number will not be reused.')){delete latest.records[num];if(current.number===num)current=blank(state.profiles[0].id);latest.draft=current;if(commit(latest)){paint();paintHistory();toast('Invoice removed.');}}
 });
 $('backup').addEventListener('click',()=>{saveDraft();downloadBlob(new Blob([JSON.stringify(load(),null,2)],{type:'application/json'}),'shadowfax-invoices-'+today()+'.json');toast('Backup downloaded. Keep it private.');});
+function mergeBackup(incoming, existing){
+ const profiles=new Map(incoming.profiles.map(p=>[p.id,p]));
+ const starter=defaultProfile();
+ for(const p of existing.profiles){
+  const isUntouchedStarter=p.id===starter.id&&Object.keys(starter).every(k=>p[k]===starter[k]);
+  if(!isUntouchedStarter||!profiles.has(p.id))profiles.set(p.id,p);
+ }
+ const records={...incoming.records,...existing.records};
+ const counters={...incoming.counters};
+ for(const [k,n] of Object.entries(existing.counters))counters[k]=Math.max(n,counters[k]||0);
+ const draft=records[incoming.draft.number]??incoming.draft;
+ return {...incoming,profiles:[...profiles.values()],records,counters,draft};
+}
 $('restore').addEventListener('click',()=>$('backupFile').click());
-$('backupFile').addEventListener('change',async e=>{const input=e.target,f=input.files[0];if(!f)return;try{if(f.size>12*1024*1024)throw Error('Backup is too large.');const next=cleanState(JSON.parse(await f.text()));if(!confirm('Restore this backup? Matching invoices stay as they are, and saved numbers won’t be reused.'))return;const old=load(), profiles=new Map(next.profiles.map(p=>[p.id,p]));for(const p of old.profiles)profiles.set(p.id,p);next.profiles=[...profiles.values()];next.records={...next.records,...old.records};for(const [k,n] of Object.entries(old.counters))next.counters[k]=Math.max(n,next.counters[k]||0);if(commit(next)){current=next.draft;paint();if(view==='history')paintHistory();toast('Backup restored.');}}catch(e){toast('Could not restore this backup. Choose an Invoice Studio JSON file.');}finally{input.value='';}});
+$('backupFile').addEventListener('change',async e=>{const input=e.target,f=input.files[0];if(!f)return;try{if(f.size>12*1024*1024)throw Error('Backup is too large.');const next=cleanState(JSON.parse(await f.text()));if(!confirm('Restore this backup? Matching invoices stay as they are, and saved numbers won’t be reused.'))return;const merged=mergeBackup(next,load());if(commit(merged)){current=merged.draft;paint();if(view==='history')paintHistory();toast('Backup restored.');}}catch(e){toast('Could not restore this backup. Choose an Invoice Studio JSON file.');}finally{input.value='';}});
 window.addEventListener('storage',e=>{if(e.key===KEY){const latest=load();state.profiles=latest.profiles;state.records=latest.records;updateCount();paintSender();preview();if(view==='history')paintHistory();}});
 paint();

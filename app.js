@@ -108,9 +108,8 @@ function setProfile(id){profileId=id;const p=state.profiles.find(x=>x.id===id)||
 function showProfiles(){options($('profileList'),state.profiles,current.company);$('profileDialog').showModal();setProfile($('profileList').value||state.profiles[0].id);}
 function saveProfile(e){e.preventDefault();const p={id:profileId||ID()};for(const [name,k] of Object.entries({Label:'label',...customerMap}))p[k]=$('profile'+name).value.trim();if(!p.label||!p.name)return toast('Enter a profile name and company name.');
  const latest=load();const profiles=latest.profiles.some(x=>x.id===p.id)?latest.profiles.map(x=>x.id===p.id?p:x):[...latest.profiles,p];
- const inv={...current,company:p.id,sender:current.number?party(p):null};const next={...latest,profiles,draft:inv};
- if(inv.number)next.records[inv.number]=inv;
- if(commit(next)){current=inv;$('profileDialog').close();paint();toast('Company profile saved.');}
+ const inv=current.number?current:{...current,company:p.id,sender:null};const next={...latest,profiles,draft:inv};
+ if(commit(next)){current=inv;$('profileDialog').close();paint();toast(inv.number?'Profile saved for future invoices. This invoice is unchanged.':'Company profile saved.');}
 }
 function deleteProfile(){
  const latest=load();if(!profileId||latest.profiles.length<=1)return;

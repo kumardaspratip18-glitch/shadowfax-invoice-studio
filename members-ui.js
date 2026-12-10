@@ -7,18 +7,24 @@ function apiError(res,data){return Object.assign(new Error(data?.error||'Could n
 async function result(res){const data=await res.json().catch(()=>null);if(!res.ok||!data)throw apiError(res,data);return data;}
 export function setupMembers(auth){
  let owner=null,revision=null,pending=null,inflight=null,timer,blocked=false,mode='login',busy=false,epoch=0;
- const stage=by('memberGate'), app=by('memberWorkspace'), form=by('memberForm'), pass=by('memberPassword');
+ const stage=by('memberGate'), app=by('memberWorkspace'), form=by('memberForm'), pass=by('memberPassword'), name=by('memberName'), emailInput=by('memberEmail');
  function message(text,kind='info'){const status=by('memberMessage');status.textContent=text;status.dataset.kind=kind;}
  function setMode(next){
   mode=next;pass.value='';pass.type='password';el('memberShow','Show');by('memberShow').setAttribute('aria-pressed','false');message('');
   const login=next==='login',signup=next==='signup',recovery=next==='recovery',reset=next==='reset';
   el('memberTitle',login?'Welcome back':signup?'Create your account':recovery?'Reset your password':'Choose a new password');
-  el('memberIntro',login?'Sign in to pick up where you left off.':signup?'Your invoices and sender profiles start in a separate workspace.':recovery?'We’ll email a link if this address has an account.':'Use at least 12 characters for your new password.');
-  el('memberSubmit',login?'Sign in':signup?'Create account':recovery?'Send reset link':'Save new password');
-  el('memberSwitch',login?'Create an account':'Back to sign in');
-  by('memberSwitch').hidden=reset;by('memberForgot').hidden=!login;
-  by('memberEmailField').hidden=reset;by('memberEmail').required=!reset;
-  by('memberPasswordField').hidden=recovery;pass.required=!recovery;
+  el('memberIntro',login?'Log in to pick up where you left off.':signup?'Your invoices and sender profiles start in a separate workspace.':recovery?'We’ll email a link if this address has an account.':'Use at least 12 characters for your new password.');
+  el('memberSubmit',login?'Log In':signup?'Create Account':recovery?'Send reset link':'Save new password');
+  by('memberModes').hidden=reset;
+  by('memberLoginMode').setAttribute('aria-pressed',String(login));
+  by('memberSignupMode').setAttribute('aria-pressed',String(signup));
+  by('memberForgot').hidden=!login;
+  by('memberNameField').hidden=!signup;name.required=signup;name.disabled=!signup;
+  if(!signup)name.value='';
+  name.setCustomValidity('');
+  by('memberEmailField').hidden=reset;emailInput.required=!reset;emailInput.disabled=reset;
+  by('memberPasswordField').hidden=recovery;pass.required=!recovery;pass.disabled=recovery;
+  by('memberPasswordHint').hidden=!(signup||reset);
   pass.minLength=signup||reset?MIN:0;pass.autocomplete=login?'current-password':'new-password';
   form.dataset.mode=next;
   form.getAnimations().forEach(a=>a.cancel());
@@ -105,7 +111,10 @@ export function setupMembers(auth){
   }catch{syncStatus('Sign-out didn’t finish. Please try again.');}
   finally{btn.disabled=false;app.inert=false;}
  });
- by('memberSwitch').addEventListener('click',()=>setMode(mode==='login'?'signup':'login'));
+ for(const [id,next] of [['memberLoginMode','login'],['memberSignupMode','signup']]){
+  by(id).addEventListener('click',()=>{if(mode!==next)setMode(next);});
+ }
+ name.addEventListener('input',()=>name.setCustomValidity(''));
  by('memberForgot').addEventListener('click',()=>setMode('recovery'));
  by('memberShow').addEventListener('click',()=>{
   const show=pass.type==='password';pass.type=show?'text':'password';
@@ -120,13 +129,18 @@ export function setupMembers(auth){
  }
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(busy)return;
+  const fullName=name.value.trim();
+  if(mode==='signup'&&!fullName){
+   name.setCustomValidity('Enter your full name.');name.reportValidity();return;
+  }
+  let focusAfter;
   busy=true;form.inert=true;by('memberSubmit').disabled=true;message('Working…');
   const action=mode,email=by('memberEmail').value.trim(),password=pass.value;
   try{
    if(action==='signup'){
-    await auth.signup(email,password);
-    pass.value='';setMode('login');
-    message('Check your email to confirm your account, then sign in.');
+    await auth.signup(email,password,{full_name:fullName});
+    setMode('login');emailInput.value=email;focusAfter=pass;
+    message('Check your inbox to confirm your email, then log in with this email and the password you just chose.');
    }else if(action==='recovery'){
     await auth.requestPasswordRecovery(email);
     setMode('login');message('If there’s an account for that address, a password reset link is on its way.');
@@ -142,13 +156,19 @@ export function setupMembers(auth){
    if(action==='login'&&e.status>=500)message(e.message,'error');
    else if(action==='recovery'&&(e.status===404||e.status===400)){setMode('login');message('If there’s an account for that address, a password reset link is on its way.');}
    else message(authError(e,action),'error');
-  }finally{form.inert=false;by('memberSubmit').disabled=false;busy=false;}
+  }finally{form.inert=false;by('memberSubmit').disabled=false;busy=false;focusAfter?.focus();}
  });
  (async()=>{
   setMode('login');form.inert=true;by('memberSubmit').disabled=true;message('Checking your session…');
   try{
    const callback=await auth.handleAuthCallback();
    if(callback?.type==='recovery'){setMode('reset');return;}
+   if(callback?.type==='confirmation'){
+    await auth.logout();sharedSignal();
+    emailInput.value=callback.user?.email||'';
+    message('Email confirmed. Log in with the password you chose to open your workspace.');
+    return;
+   }
    if(callback?.type==='invite'){message('This workspace uses email signup. Create an account to continue.');return;}
    if(callback?.user||await auth.getUser())await open();else message('');
   }catch{message('Could not open your workspace. Sign in again or retry in a moment.','error');}

@@ -23,15 +23,19 @@
   <div class="member-mobile-mark"><img class="site-logo" src="invoice-studio-logo.png" alt="Invoice Studio" width="2048" height="682"></div>
   <form id="memberForm" class="member-form" method="post" inert>
    <p class="member-kicker"><span></span> MEMBER ACCESS</p>
-   <h1 id="memberTitle">Welcome back</h1><p id="memberIntro">Sign in to pick up where you left off.</p>
-   <label id="memberEmailField">Email address<input id="memberEmail" type="email" required autocomplete="username" spellcheck="false" maxlength="254" placeholder="you@example.com"></label>
-   <div id="memberPasswordField"><label for="memberPassword">Password</label><div class="member-password-row"><input id="memberPassword" type="password" required autocomplete="current-password" maxlength="256" placeholder="Your password"><button type="button" id="memberShow" aria-controls="memberPassword" aria-pressed="false">Show</button></div></div>
+   <div class="member-modes" id="memberModes" role="group" aria-label="Account access">
+    <button type="button" id="memberLoginMode" aria-pressed="true">Log In</button>
+    <button type="button" id="memberSignupMode" aria-pressed="false">Sign Up</button>
+   </div>
+   <h1 id="memberTitle">Welcome back</h1><p id="memberIntro">Log in to pick up where you left off.</p>
+   <label id="memberNameField" hidden>Full name<input id="memberName" name="name" type="text" autocomplete="name" placeholder="Your full name" maxlength="120" disabled></label>
+   <label id="memberEmailField">Email address<input id="memberEmail" name="email" type="email" required autocomplete="username" spellcheck="false" maxlength="254" placeholder="you@example.com"></label>
+   <div id="memberPasswordField"><label for="memberPassword">Password</label><div class="member-password-row"><input id="memberPassword" name="password" type="password" required autocomplete="current-password" maxlength="256" placeholder="Your password" aria-describedby="memberPasswordHint"><button type="button" id="memberShow" aria-controls="memberPassword" aria-pressed="false">Show</button></div><p id="memberPasswordHint" hidden>Use at least 12 characters.</p></div>
    <button type="button" id="memberForgot" class="text-button member-forgot">Forgot password?</button>
-   <button id="memberSubmit" class="button primary member-submit" type="submit" disabled>Sign in</button>
+   <button id="memberSubmit" class="button primary member-submit" type="submit" disabled>Log In</button>
    <p id="memberMessage" role="status" aria-live="polite"></p>
-   <button id="memberSwitch" type="button" class="text-button member-switch">Create an account</button>
   </form>
-  <noscript>Enable JavaScript to sign in to Invoice Studio.</noscript>
+  <noscript>Enable JavaScript to log in to Invoice Studio.</noscript>
  </section>
 </main>
 <div id="memberWorkspace" hidden>

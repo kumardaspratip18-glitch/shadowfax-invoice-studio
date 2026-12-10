@@ -37,10 +37,10 @@ function cleanState(raw) {
  const logos=Object.fromEntries(Object.entries(raw.logos??{}).filter(([logoId,v])=>logoIdOf({logoId})&&validLogo(v)));
  return {version:1,profiles,draft,records,counters,logos};
 }
-function load(){try{const data=localStorage.getItem(KEY);return data?cleanState(JSON.parse(data)):freshState();}catch(e){console.warn('Invoice storage unavailable or invalid');return freshState();}}
-let state=load(), current=state.draft, view='editor', profileId='', manualDate=false, toastTimer, profileLogo='', logoTicket=0;
+function load(){return structuredClone(state);}
+let state=freshState(), current=state.draft, view='editor', profileId='', manualDate=false, toastTimer, profileLogo='', logoTicket=0;
 function toast(message){clearTimeout(toastTimer);$('toast').textContent=message;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,4500);}
-function commit(next){try{localStorage.setItem(KEY,JSON.stringify(next));state=next;return true;}catch(e){toast('Could not save to this browser. Check storage or export a backup.');return false;}}
+function commit(next){try{if(!window.InvoiceMembers?.save(next))return false;state=next;return true;}catch{toast('Could not queue this change. Export a backup before reloading.');return false;}}
 function sync(records){const latest=load();return {...latest,profiles:state.profiles,draft:current,records:records??latest.records};}
 function updateCount(){const n=Object.keys(state.records).length;$('invoiceCount').textContent=n?'('+n+')':'';}
 function saveDraft(){const next=sync();if(current.number)next.records[current.number]=current;if(commit(next))updateCount();}
@@ -102,21 +102,24 @@ function preview(){
  $('previewHelp').textContent=current.number?'Invoice number and date are locked for this invoice.':'Choose a date and click Start new to assign an invoice number.';
 }
 function paint(){paintSender();for(const [alias,k] of Object.entries(customerMap))$('customer'+alias).value=current.customer[k];$('notes').value=current.notes;makeRows();preview();updateCount();}
-function showView(v){view=v;$('editorView').hidden=v!=='editor';$('historyView').hidden=v!=='history';$('pageTitle').textContent=v==='editor'?'Invoice Studio':'Invoice history';$('pageSubtitle').textContent=v==='editor'?'Create, preview and download a branded invoice in minutes.':'Find and reopen invoices saved on this device.';for(const b of document.querySelectorAll('[data-view]')){if(b.dataset.view===v)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}if(v==='history')paintHistory();}
+function showView(v){view=v;$('editorView').hidden=v!=='editor';$('historyView').hidden=v!=='history';$('pageTitle').textContent=v==='editor'?'Invoice Studio':'Invoice history';$('pageSubtitle').textContent=v==='editor'?'Create, preview and download a branded invoice in minutes.':'Find and reopen invoices saved to your account.';for(const b of document.querySelectorAll('[data-view]')){if(b.dataset.view===v)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}if(v==='history')paintHistory();}
 async function lock(fn){return navigator.locks?navigator.locks.request(KEY,fn):fn();}
 async function startNew(){
  const btn=$('startNew');if(btn.disabled)return;
  if(!$('startDate').reportValidity())return;
  const date=$('startDate').value;if(!dateOk(date))return toast('Choose a valid invoice date.');
- const prefill=!current.number ? current : null;
- if(prefill && !prefill.customer.name && !prefill.notes && !rowsFor(prefill).length)saveDraft();
- btn.disabled=true;
- try{await lock(()=>{
+ btn.disabled=true;const workspace=$('memberWorkspace');workspace.inert=true;
+ try{
+  if(!(await window.InvoiceMembers.flush()))throw Error('Save your changes before starting a new invoice.');
   let next=load();const k=dateKey(date),n=Math.max(0,...Object.values(next.counters))+1;if(n>=999999999)throw Error('The numbering series is full.');
-  let inv=prefill?structuredClone(prefill):blank(current.company);if(!next.profiles.some(p=>p.id===inv.company))inv.company=next.profiles[0].id;
+  let inv=current.number?blank(current.company):structuredClone(current);
+  if(!next.profiles.some(p=>p.id===inv.company))inv.company=next.profiles[0].id;
   inv.number='SF/'+k+'/'+String(n).padStart(5,'0');inv.date=date;inv.sender=senderParty(next.profiles.find(p=>p.id===inv.company));next={...next,draft:inv,counters:{...next.counters,global:n,[k]:n},records:{...next.records,[inv.number]:inv}};
-  if(commit(next)){current=inv;paint();toast('Started '+inv.number);}
- });}catch(e){toast(e.message);}finally{btn.disabled=false;}
+  // Do not reveal a number unless its cloud write succeeded; stale tabs cannot issue it.
+  if(!await window.InvoiceMembers.reserve(next))throw Error('The new invoice number wasn’t confirmed. Check the save status.');
+  if(!window.InvoiceMembers.active())return;
+  state=next;current=inv;paint();toast('Started '+inv.number);
+ }catch(e){toast(e.message);}finally{btn.disabled=false;workspace.inert=false;}
 }
 function setProfile(id){profileId=id;const p=state.profiles.find(x=>x.id===id)||{label:'',...emptyParty()};$('profileList').value=id;for(const [name,k] of Object.entries({Label:'label',...customerMap}))$('profile'+name).value=p[k];logoTicket++;profileLogo=state.logos[p.logoId]||'';$('profileLogo').value='';$('profileSave').disabled=false;paintProfileLogo();$('deleteProfile').disabled=!id||state.profiles.length<=1;}
 function showProfiles(){options($('profileList'),state.profiles,current.company);$('profileDialog').showModal();setProfile($('profileList').value||state.profiles[0].id);}
@@ -177,9 +180,9 @@ function validate(data){
 }
 function downloadBlob(blob,name){const url=URL.createObjectURL(blob), a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 async function download(data,btn){
- const error=validate(data);if(error){toast(error);return;}
+ const session=window.InvoiceMembers.session();const error=validate(data);if(error){toast(error);return;}
  if(btn)btn.disabled=true;
- try{const blob=await window.makeInvoicePDF(data,{currency,displayDate,rowsFor,cents,total,logoData:load().logos[data.sender?.logoId]});downloadBlob(blob,data.number.replaceAll('/','-')+'.pdf');toast('PDF downloaded.');}catch(e){console.error(e);toast('Could not generate the PDF. Please try again.');}finally{if(btn)btn.disabled=false;}
+ try{if(!(await window.InvoiceMembers.flush()))throw Error('Save your changes before downloading this invoice.');const blob=await window.makeInvoicePDF(data,{currency,displayDate,rowsFor,cents,total,logoData:load().logos[data.sender?.logoId]});if(session!==window.InvoiceMembers.session()||!window.InvoiceMembers.active())return;downloadBlob(blob,data.number.replaceAll('/','-')+'.pdf');toast('PDF downloaded.');}catch(e){console.error(e);toast(e.message==='Save your changes before downloading this invoice.'?e.message:'Could not generate the PDF. Please try again.');}finally{if(btn)btn.disabled=false;}
 }
 $('startDate').value=today();
 window.addEventListener('focus',()=>{if(!manualDate&&$('startDate').value!==today()){$('startDate').value=today();preview();}});
@@ -226,6 +229,10 @@ function mergeBackup(incoming, existing){
  return {...incoming,profiles:[...profiles.values()],logos:{...incoming.logos,...existing.logos},records,counters,draft};
 }
 $('restore').addEventListener('click',()=>$('backupFile').click());
-$('backupFile').addEventListener('change',async e=>{const input=e.target,f=input.files[0];if(!f)return;try{if(f.size>12*1024*1024)throw Error('Backup is too large.');const next=cleanState(JSON.parse(await f.text()));if(!confirm('Restore this backup? Matching invoices stay as they are, and saved numbers won’t be reused.'))return;const merged=mergeBackup(next,load());if(commit(merged)){current=merged.draft;paint();if(view==='history')paintHistory();toast('Backup restored.');}}catch(e){toast('Could not restore this backup. Choose an Invoice Studio JSON file.');}finally{input.value='';}});
-window.addEventListener('storage',e=>{if(e.key===KEY){const latest=load();state.profiles=latest.profiles;state.logos=latest.logos;state.records=latest.records;updateCount();paintSender();preview();if(view==='history')paintHistory();}});
+$('backupFile').addEventListener('change',async e=>{const input=e.target,f=input.files[0],session=window.InvoiceMembers.session();if(!f)return;try{if(f.size>4*1024*1024)throw Error('Backup is too large.');const next=cleanState(JSON.parse(await f.text()));if(session!==window.InvoiceMembers.session()||!window.InvoiceMembers.active())return;if(!confirm('Restore this backup into the signed-in account? Matching invoices stay as they are, but this account’s unsaved draft may be replaced.'))return;const merged=mergeBackup(next,load());if(commit(merged)){current=merged.draft;paint();if(view==='history')paintHistory();toast('Backup restored.');}}catch(e){toast('Could not restore this backup. Choose an Invoice Studio JSON file.');}finally{input.value='';}});
+window.invoiceWorkspace={
+ open(raw){state=raw===null?freshState():cleanState(raw);current=state.draft;manualDate=false;$('startDate').value=today();showView('editor');paint();},
+ clear(){state=freshState();current=state.draft;profileId='';profileLogo='';logoTicket++;$('profileForm').reset();renderLogo($('profileLogoPreview'),'');$('senderSummary').textContent='';$('historyList').replaceChildren();$('backupFile').value='';$('toast').textContent='';$('toast').hidden=true;showView('editor');paint();},
+ toast
+};
 paint();

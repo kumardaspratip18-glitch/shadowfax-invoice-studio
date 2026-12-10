@@ -7,11 +7,38 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script defer src="pdf.js"></script><script defer src="app.js"></script>
+<script type="module" src="members.js"></script>
+<link rel="stylesheet" href="members.css">
 </head>
 <body>
+<main id="memberGate" class="member-gate">
+ <section class="member-art" aria-label="Invoice Studio">
+  <div class="member-mark"><img src="shadowfax.png" alt="Shadowfax"><span>INVOICE STUDIO</span></div>
+  <div class="member-art-copy"><p class="member-kicker"><span></span> YOUR INVOICE WORKSPACE</p><h2>Back to business.</h2><p>Create invoices, manage sender profiles and find your past work in one place.</p></div>
+  <div class="member-artwork" aria-hidden="true"><div class="member-orbit orbit-one"></div><div class="member-orbit orbit-two"></div><div class="member-paper paper-back"></div><div class="member-paper paper-front"><div class="member-demo-top"><span>INVOICE</span><span>₹</span></div><i></i><i></i><i></i><div class="member-demo-bottom">TOTAL DUE <b>₹ 00.00</b></div></div></div>
+  <p class="member-art-footer">One account. Your own invoice history.</p>
+ </section>
+ <section class="member-panel" aria-labelledby="memberTitle">
+  <div class="member-mobile-mark"><img src="shadowfax.png" alt="Shadowfax"><span>Invoice Studio</span></div>
+  <form id="memberForm" class="member-form" method="post" inert>
+   <p class="member-kicker"><span></span> MEMBER ACCESS</p>
+   <h1 id="memberTitle">Welcome back</h1><p id="memberIntro">Sign in to pick up where you left off.</p>
+   <label id="memberEmailField">Email address<input id="memberEmail" type="email" required autocomplete="username" spellcheck="false" maxlength="254" placeholder="you@example.com"></label>
+   <div id="memberPasswordField"><label for="memberPassword">Password</label><div class="member-password-row"><input id="memberPassword" type="password" required autocomplete="current-password" maxlength="256" placeholder="Your password"><button type="button" id="memberShow" aria-controls="memberPassword" aria-pressed="false">Show</button></div></div>
+   <button type="button" id="memberForgot" class="text-button member-forgot">Forgot password?</button>
+   <button id="memberSubmit" class="button primary member-submit" type="submit" disabled>Sign in</button>
+   <p id="memberMessage" role="status" aria-live="polite"></p>
+   <button id="memberSwitch" type="button" class="text-button member-switch">Create an account</button>
+  </form>
+  <noscript>Enable JavaScript to sign in to Invoice Studio.</noscript>
+ </section>
+</main>
+<div id="memberWorkspace" hidden>
+
 <header class="mast"><div class="container mast-inner"><div class="brand"><img src="shadowfax.png" alt="Shadowfax"><span>Invoice Studio</span></div><nav aria-label="Workspace"><button type="button" data-view="editor" aria-current="page">Create invoice</button><button type="button" data-view="history">Invoice history<span id="invoiceCount"></span></button></nav></div></header>
 <main class="container" id="main">
-<section class="hero"><div><p class="eyebrow"><i></i> FINANCE WORKSPACE</p><h1 id="pageTitle">Invoice Studio</h1><p id="pageSubtitle">Create, preview and download a branded invoice in minutes.</p></div><button class="button ghost" id="profiles" type="button">Company profiles</button></section>
+<section class="hero"><div><p class="eyebrow"><i></i> FINANCE WORKSPACE</p><h1 id="pageTitle" tabindex="-1">Invoice Studio</h1><p id="pageSubtitle">Create, preview and download a branded invoice in minutes.</p></div><button class="button ghost" id="profiles" type="button">Company profiles</button></section>
+<div class="member-bar" aria-label="Member account"><div><strong id="memberEmailCurrent"></strong><span id="memberSync" role="status" aria-live="polite"></span></div><div><button class="text-button" type="button" id="memberRetry" hidden>Retry save</button><button class="text-button" type="button" id="memberReload" hidden>Reload workspace</button><button class="button ghost small" type="button" id="memberLogout">Sign out</button></div></div>
 <section id="editorView">
 <div class="starter"><div class="starter-label"><span class="tile-icon" aria-hidden="true">▤</span><div><strong>Start an invoice</strong><p>Select the date before assigning a number.</p></div></div>
 <div class="starter-action"><label class="date-label" for="startDate">Invoice date <input type="date" id="startDate" min="1900-01-01" max="9999-12-31" required></label><button class="button primary" id="startNew" type="button"><span aria-hidden="true">＋</span> Start new</button></div></div>
@@ -41,8 +68,8 @@
 <div class="paper-total"><span>Total due</span><strong id="paperTotal">₹0.00</strong></div><div class="paper-notes" id="paperNotes" hidden></div></div>
 <button class="button download" id="downloadPDF" type="button"><span aria-hidden="true">↓</span> Download PDF</button><p class="preview-help" id="previewHelp">Choose a date and click Start new to assign an invoice number.</p>
 </aside></div></section>
-<section id="historyView" hidden><div class="card history-card"><div class="section-head"><div class="step">↺</div><div><h2>Invoice history</h2><p>Reopen, download or remove invoices saved in this browser.</p></div></div><div id="historyList"></div></div></section>
-<footer><span><i></i> Stored on this browser</span><div><button class="text-button" id="backup" type="button">Export backup</button><button class="text-button" id="restore" type="button">Restore backup</button><input type="file" id="backupFile" accept=".json,application/json" hidden></div></footer>
+<section id="historyView" hidden><div class="card history-card"><div class="section-head"><div class="step">↺</div><div><h2>Invoice history</h2><p>Reopen, download or remove invoices saved to your account.</p></div></div><div id="historyList"></div></div></section>
+<footer><span><i></i> Private to your account</span><div><button class="text-button" id="backup" type="button">Export backup</button><button class="text-button" id="restore" type="button">Restore backup</button><input type="file" id="backupFile" accept=".json,application/json" hidden></div></footer>
 </main>
 <dialog id="profileDialog"><div class="dialog-top"><div><p class="eyebrow"><i></i> REUSABLE SENDERS</p><h2>Company profiles</h2></div><button type="button" class="icon-button" id="closeProfiles" aria-label="Close company profiles">×</button></div>
 <div class="profile-select"><label for="profileList">Saved profiles</label><div class="field-inline"><select id="profileList"></select><button id="newProfile" class="button ghost small" type="button">＋ Add profile</button></div></div>
@@ -57,4 +84,5 @@
 <div class="dialog-actions full"><button type="button" class="text-button danger" id="deleteProfile">Delete profile</button><button class="button primary" type="submit" id="profileSave">Save profile</button></div>
 </form></dialog>
 <div role="status" aria-live="polite" id="toast" class="toast" hidden></div>
+</div>
 </body></html>

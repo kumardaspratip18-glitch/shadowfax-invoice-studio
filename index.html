@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light"><title>Shadowfax Invoice Studio</title>
+<meta name="color-scheme" content="light"><title>Invoice Studio</title>
+<link rel="icon" type="image/png" href="invoice-studio-logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -13,13 +14,13 @@
 <body>
 <main id="memberGate" class="member-gate">
  <section class="member-art" aria-label="Invoice Studio">
-  <div class="member-mark"><img src="shadowfax.png" alt="Shadowfax"><span>INVOICE STUDIO</span></div>
+  <div class="member-mark"><img class="site-logo" src="invoice-studio-logo.png" alt="Invoice Studio" width="2048" height="682"></div>
   <div class="member-art-copy"><p class="member-kicker"><span></span> YOUR INVOICE WORKSPACE</p><h2>Back to business.</h2><p>Create invoices, manage sender profiles and find your past work in one place.</p></div>
   <div class="member-artwork" aria-hidden="true"><div class="member-orbit orbit-one"></div><div class="member-orbit orbit-two"></div><div class="member-paper paper-back"></div><div class="member-paper paper-front"><div class="member-demo-top"><span>INVOICE</span><span>₹</span></div><i></i><i></i><i></i><div class="member-demo-bottom">TOTAL DUE <b>₹ 00.00</b></div></div></div>
   <p class="member-art-footer">One account. Your own invoice history.</p>
  </section>
  <section class="member-panel" aria-labelledby="memberTitle">
-  <div class="member-mobile-mark"><img src="shadowfax.png" alt="Shadowfax"><span>Invoice Studio</span></div>
+  <div class="member-mobile-mark"><img class="site-logo" src="invoice-studio-logo.png" alt="Invoice Studio" width="2048" height="682"></div>
   <form id="memberForm" class="member-form" method="post" inert>
    <p class="member-kicker"><span></span> MEMBER ACCESS</p>
    <h1 id="memberTitle">Welcome back</h1><p id="memberIntro">Sign in to pick up where you left off.</p>
@@ -35,7 +36,7 @@
 </main>
 <div id="memberWorkspace" hidden>
 
-<header class="mast"><div class="container mast-inner"><div class="brand"><img src="shadowfax.png" alt="Shadowfax"><span>Invoice Studio</span></div><nav aria-label="Workspace"><button type="button" data-view="editor" aria-current="page">Create invoice</button><button type="button" data-view="history">Invoice history<span id="invoiceCount"></span></button></nav></div></header>
+<header class="mast"><div class="container mast-inner"><div class="brand"><img class="site-logo" src="invoice-studio-logo.png" alt="Invoice Studio" width="2048" height="682"></div><nav aria-label="Workspace"><button type="button" data-view="editor" aria-current="page">Create invoice</button><button type="button" data-view="history">Invoice history<span id="invoiceCount"></span></button></nav></div></header>
 <main class="container" id="main">
 <section class="hero"><div><p class="eyebrow"><i></i> FINANCE WORKSPACE</p><h1 id="pageTitle" tabindex="-1">Invoice Studio</h1><p id="pageSubtitle">Create, preview and download a branded invoice in minutes.</p></div><button class="button ghost" id="profiles" type="button">Company profiles</button></section>
 <div class="member-bar" aria-label="Member account"><div><strong id="memberEmailCurrent"></strong><span id="memberSync" role="status" aria-live="polite"></span></div><div><button class="text-button" type="button" id="memberRetry" hidden>Retry save</button><button class="text-button" type="button" id="memberReload" hidden>Reload workspace</button><button class="button ghost small" type="button" id="memberLogout">Sign out</button></div></div>

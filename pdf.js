@@ -42,7 +42,6 @@
     result.push(row);
    }return result;
   }
-  function block(value,x,yy,w,options,leading=21){for(const s of wraps(value,w,options.size,options.weight)){text(s,x,yy,options);yy+=leading;}return yy;}
   function base(){
    canvas=document.createElement('canvas');canvas.width=W*2;canvas.height=H*2;
    ctx=canvas.getContext('2d',{alpha:false});ctx.scale(2,2);box(0,0,W,H,'#fff');box(0,0,W,9,TEAL);box(0,9,94,4,'#d5d226');pageNo++;
@@ -54,19 +53,61 @@
   }
   async function finish(){line(1051);text('INVOICE  /  '+data.number,M,1077,{size:11,weight:700,color:MUTED});text('PAGE '+pageNo,R,1077,{size:11,color:MUTED,align:'right'});images.push(await toJpeg(canvas));}
   async function next(){await finish();base();}
-  function party(p,heading,x){text(heading,x,y,{size:12,weight:800,color:DEEP});let yy=block(p.name,x,y+24,316,{size:16,weight:750},21);
-   for(const str of [p.address,p.email,p.phone,p.tax?'GSTIN: '+p.tax:''])if(str)yy=block(str,x,yy,316,{size:14,weight:500,color:MUTED},19);return yy;
+  const bottom=1030,rowLeading=21;
+  function partyLines(p){
+   const nameStyle={size:16,weight:750},detailStyle={size:14,weight:500,color:MUTED};
+   const lines=wraps(p.name,316,nameStyle.size,nameStyle.weight).map(value=>({value,style:nameStyle,leading:21}));
+   for(const str of [p.address,p.email,p.phone,p.tax?'GSTIN: '+p.tax:''])if(str)
+    for(const value of wraps(str,316,detailStyle.size,detailStyle.weight))lines.push({value,style:detailStyle,leading:19});
+   return lines;
+  }
+  base();
+  const parties=[
+   {heading:'BILLED FROM',x:M,lines:partyLines(data.sender),offset:0},
+   {heading:'BILL TO',x:411,lines:partyLines(data.customer),offset:0}
+  ];
+  function paintParties(){
+   const top=y;
+   let end=top;
+   for(const p of parties){
+    if(p.offset===p.lines.length)continue;
+    text(p.heading,p.x,top,{size:12,weight:800,color:DEEP});
+    let yy=top+24;
+    while(p.offset<p.lines.length&&yy<=bottom-19){
+     const row=p.lines[p.offset++];
+     text(row.value,p.x,yy,row.style);yy+=row.leading;
+    }
+    end=Math.max(end,yy);
+   }
+   y=end+13;
   }
   function tableHeader(){box(M,y,R-M,35,LIGHT);text('WORK DESCRIPTION',M+12,y+23,{size:12,weight:800,color:DEEP});[['QTY',477],['UNIT COST',608],['AMOUNT',R-10]].forEach(([s,x])=>text(s,x,y+23,{size:12,weight:800,color:DEEP,align:'right'}));y+=35;}
-  base();y=Math.max(party(data.sender,'BILLED FROM',M),party(data.customer,'BILL TO',411))+13;tableHeader();
+  paintParties();
+  while(parties.some(p=>p.offset<p.lines.length)){await next();paintParties();}
+  let hasTable=false;
   for(const i of rowsFor(data)){
-   const desc=wraps(i.description,342,15,650);const h=Math.max(45,desc.length*21+19);
-   if(y+h>1030){await next();tableHeader();}
-   desc.forEach((s,j)=>text(s,M+12,y+24+j*21,{size:15,weight:650}));
-   text(i.qty,477,y+24,{size:14,align:'right'});
-   text(currency(Math.round(Number(i.rate)*100)),608,y+24,{size:13,align:'right'});
-   text(currency(cents(i)),R-10,y+24,{size:13,weight:750,align:'right'});
-   y+=h;line(y);
+   const desc=wraps(i.description,342,15,650);
+   const rowHeight=count=>Math.max(45,count*rowLeading+19);
+   // Keep short items together, but split any item taller than a full page.
+   const height=rowHeight(desc.length);
+   const spaceNeeded=height<=bottom-167-35?height:45;
+   if(y+(hasTable?0:35)+spaceNeeded>bottom && (hasTable||y>167)){
+    await next();hasTable=false;
+   }
+   if(!hasTable){tableHeader();hasTable=true;}
+   for(let offset=0;offset<desc.length;){
+    const fit=Math.floor((bottom-y-19)/rowLeading);
+    const count=Math.min(fit,desc.length-offset);
+    for(let j=0;j<count;j++)text(desc[offset+j],M+12,y+24+j*rowLeading,{size:15,weight:650});
+    if(offset===0){
+     text(i.qty,477,y+24,{size:14,align:'right'});
+     text(currency(Math.round(Number(i.rate)*100)),608,y+24,{size:13,align:'right'});
+     text(currency(cents(i)),R-10,y+24,{size:13,weight:750,align:'right'});
+    }
+    offset+=count;
+    y+=rowHeight(count);line(y);
+    if(offset<desc.length){await next();tableHeader();}
+   }
   }
   if(y+62>1030)await next();
   y+=14;box(M,y,R-M,43,LIGHT);text('TOTAL DUE',M+12,y+27,{size:14,weight:800,color:DEEP});text(currency(total(data)),R-12,y+29,{size:20,weight:800,color:DEEP,align:'right'});y+=72;
